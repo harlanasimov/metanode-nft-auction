@@ -2,6 +2,8 @@
 pragma solidity ^0.8;
 
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
@@ -12,7 +14,12 @@ import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interf
 
 import "hardhat/console.sol";
 
-contract NftAuction is Initializable, UUPSUpgradeable {
+contract NftAuction is
+    Initializable,
+    OwnableUpgradeable,
+    ReentrancyGuardUpgradeable,
+    UUPSUpgradeable
+{
     // 结构体
     struct Auction {
         // 卖家
@@ -50,13 +57,13 @@ contract NftAuction is Initializable, UUPSUpgradeable {
     mapping(address => AggregatorV3Interface) public priceFeeds;
 
     function initialize() public initializer {
+        __Ownable_init(msg.sender);
+        __ReentrancyGuard_init();
+        __UUPSUpgradeable_init();
         admin = msg.sender;
     }
 
-    function setPriceFeed(
-        address tokenAddress,
-        address _priceFeed
-    ) public {
+    function setPriceFeed(address tokenAddress, address _priceFeed) public {
         priceFeeds[tokenAddress] = AggregatorV3Interface(_priceFeed);
     }
 
@@ -92,7 +99,11 @@ contract NftAuction is Initializable, UUPSUpgradeable {
 
         // 转移NFT到合约
         // IERC721(_nftAddress).approve(address(this), _tokenId);
-        IERC721(_nftAddress).safeTransferFrom(msg.sender, address(this), _tokenId);
+        IERC721(_nftAddress).safeTransferFrom(
+            msg.sender,
+            address(this),
+            _tokenId
+        );
 
         auctions[nextAuctionId] = Auction({
             seller: msg.sender,
@@ -131,19 +142,22 @@ contract NftAuction is Initializable, UUPSUpgradeable {
         );
         // 判断出价是否大于当前最高出价
 
-
         uint payValue;
         if (_tokenAddress != address(0)) {
             // 处理 ERC20
             // 检查是否是 ERC20 资产
-            payValue = amount * uint(getChainlinkDataFeedLatestAnswer(_tokenAddress));
+            payValue =
+                amount *
+                uint(getChainlinkDataFeedLatestAnswer(_tokenAddress));
         } else {
             // 处理 ETH
             amount = msg.value;
 
-            payValue = amount * uint(getChainlinkDataFeedLatestAnswer(address(0)));
+            payValue =
+                amount *
+                uint(getChainlinkDataFeedLatestAnswer(address(0)));
         }
-        
+
         uint startPriceValue = auction.startPrice *
             uint(getChainlinkDataFeedLatestAnswer(auction.tokenAddress));
 
@@ -157,7 +171,11 @@ contract NftAuction is Initializable, UUPSUpgradeable {
 
         // 转移 ERC20 到合约
         if (_tokenAddress != address(0)) {
-            IERC20(_tokenAddress).transferFrom(msg.sender, address(this), amount);
+            IERC20(_tokenAddress).transferFrom(
+                msg.sender,
+                address(this),
+                amount
+            );
         }
 
         // 退还前最高价
@@ -173,7 +191,7 @@ contract NftAuction is Initializable, UUPSUpgradeable {
                 );
             }
         }
-        
+
         auction.tokenAddress = _tokenAddress;
         auction.highestBid = amount;
         auction.highestBidder = msg.sender;
